@@ -1,0 +1,1599 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SedaGuard Crowd &amp; Studio — سامانه جمع‌آوری و لیبل‌زنی دیتاست صوتی کمک‌خواهی</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    body {
+      font-family: 'Vazirmatn', system-ui, -apple-system, sans-serif;
+      background-color: #F8FAFC;
+      color: #0F172A;
+    }
+    .font-mono-ltr {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      direction: ltr;
+      unicode-bidi: embed;
+    }
+    canvas.waveform-canvas {
+      touch-action: none;
+      cursor: crosshair;
+    }
+    .tab-btn[aria-selected="true"] {
+      background-color: #0F4C81;
+      color: #FFFFFF;
+    }
+    .tab-btn[aria-selected="false"] {
+      color: #334155;
+    }
+    .tab-btn[aria-selected="false"]:hover {
+      background-color: #E2E8F0;
+    }
+    @keyframes pulse-rec {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(1.12); }
+    }
+    .rec-dot {
+      animation: pulse-rec 1.1s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 left-4 z-50 flex flex-col gap-2 max-w-sm"></div>
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-[#0F4C81] text-white flex items-center justify-center shadow-sm shrink-0">
+          <i data-lucide="audio-waveform" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">SedaGuard Crowd &amp; Studio</h1>
+          <p class="text-xs text-slate-500">جمع‌آوری و لیبل‌زنی دیتاست صوتی کمک‌خواهی (16kHz Mono · 2s Window)</p>
+        </div>
+      </div>
+
+      <nav class="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0" role="tablist" aria-label="بخش‌های سامانه">
+        <button type="button" class="tab-btn px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 whitespace-nowrap" data-tab="record" aria-selected="true">
+          <i data-lucide="mic" class="w-4 h-4"></i>
+          <span>ضبط و آپلود</span>
+        </button>
+        <button type="button" class="tab-btn px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 whitespace-nowrap" data-tab="studio" aria-selected="false">
+          <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+          <span>استودیو لیبل‌زنی</span>
+          <span id="badge-clips" class="px-1.5 py-0.5 text-[11px] rounded-full bg-slate-200 text-slate-800 font-mono-ltr">0</span>
+        </button>
+        <button type="button" class="tab-btn px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 whitespace-nowrap" data-tab="qa" aria-selected="false">
+          <i data-lucide="shield-check" class="w-4 h-4"></i>
+          <span>بازبینی QA</span>
+          <span id="badge-qa" class="px-1.5 py-0.5 text-[11px] rounded-full bg-amber-100 text-amber-800 font-mono-ltr">0</span>
+        </button>
+        <button type="button" class="tab-btn px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 whitespace-nowrap" data-tab="health" aria-selected="false">
+          <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+          <span>سلامت دیتاست</span>
+        </button>
+        <button type="button" class="tab-btn px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 whitespace-nowrap" data-tab="export" aria-selected="false">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span>خروجی ML</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
+
+    <!-- Emergency Notice Banner -->
+    <div class="mb-6 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm text-amber-900">
+      <div class="flex items-center gap-2.5">
+        <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0"></i>
+        <span>این سامانه صرفاً برای جمع‌آوری داده پژوهشی طراحی شده و جایگزین تماس اضطراری (۱۱۰ / ۱۱۵) نیست. تمام فایل‌ها به فرمت استاندارد <strong class="font-mono-ltr">16 kHz / Mono / PCM 16-bit</strong> تبدیل می‌شوند.</span>
+      </div>
+      <button type="button" id="btn-load-demo" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs transition flex items-center gap-1.5 shrink-0">
+        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+        <span>ساخت نمونه تست صوتی</span>
+      </button>
+    </div>
+
+    <!-- TAB 1: RECORD & UPLOAD -->
+    <section id="panel-record" class="tab-panel space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- Left/Start: Guided Missions & Speaker Profile -->
+        <div class="lg:col-span-5 space-y-5">
+          <!-- Consent Card -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="user-check" class="w-4 h-4 text-[#0F4C81]"></i>
+                <span>پروفایل گوینده و رضایت‌نامه</span>
+              </h2>
+              <span id="speaker-split-pill" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-teal-50 text-teal-800 border border-teal-200 font-mono-ltr">split: train</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 text-sm">
+              <div class="col-span-2">
+                <label class="block text-xs font-semibold text-slate-600 mb-1" for="inp-speaker-id">شناسه گوینده / جلسه (قفل‌کننده Group-aware Split)</label>
+                <div class="flex gap-2">
+                  <input id="inp-speaker-id" type="text" value="spk_01" class="flex-1 px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono-ltr focus:outline-none focus:ring-2 focus:ring-[#0F4C81]">
+                  <button type="button" id="btn-new-speaker" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">گوینده جدید</button>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1" for="inp-gender">جنسیت</label>
+                <select id="inp-gender" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
+                  <option value="male">مرد</option>
+                  <option value="female">زن</option>
+                  <option value="other">نامشخص</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1" for="inp-age">رده سنی</label>
+                <select id="inp-age" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
+                  <option value="18-30">۱۸ تا ۳۰ سال</option>
+                  <option value="31-50">۳۱ تا ۵۰ سال</option>
+                  <option value="50+">بالای ۵۰ سال</option>
+                  <option value="under-18">زیر ۱۸ سال</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1" for="inp-distance">فاصله تا میکروفون</label>
+                <select id="inp-distance" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
+                  <option value="1-2m">۱ تا ۲ متر (نزدیک)</option>
+                  <option value="2-4m">۲ تا ۴ متر (متوسط)</option>
+                  <option value="4-6m">۴ تا ۶ متر (دور)</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1" for="inp-env-level">سطح نویز محیط (ایستگاه)</label>
+                <select id="inp-env-level" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
+                  <option value="A">سطح A (کم‌نویز / خلوت)</option>
+                  <option value="B" selected>سطح B (نویز متوسط / ترافیک)</option>
+                  <option value="C">سطح C (نویز بالا / پایانه شلوغ)</option>
+                </select>
+              </div>
+            </div>
+
+            <label class="mt-4 flex items-start gap-2.5 text-xs text-slate-600 cursor-pointer select-none bg-slate-50 p-3 rounded-xl border border-slate-200">
+              <input id="chk-consent" type="checkbox" checked class="mt-0.5 w-4 h-4 accent-[#0F4C81] rounded">
+              <span>رضایت دارم صدای ضبط یا بارگذاری‌شده به‌صورت ناشناس صرفاً برای آموزش و ارزیابی مدل تشخیص کمک‌خواهی استفاده شود.</span>
+            </label>
+          </div>
+
+          <!-- Guided Missions -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <h2 class="text-base font-bold text-slate-900 mb-3 flex items-center gap-2">
+              <i data-lucide="target" class="w-4 h-4 text-[#0D7377]"></i>
+              <span>مأموریت صوتی (انتخاب سناریو پیش از ضبط)</span>
+            </h2>
+            <div id="mission-list" class="space-y-2">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Right/End: Live Recorder & Batch File Upload -->
+        <div class="lg:col-span-7 space-y-5">
+          <!-- Recorder Panel -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <div>
+                <h2 class="text-base font-bold text-slate-900">استودیو ضبط مستقیم میکروفون</h2>
+                <p id="active-mission-prompt" class="text-xs text-[#0F4C81] font-medium mt-0.5">سناریو انتخابی: عبارت «کمک! کمکم کنید!» را با لحن مضطرب و سریع بیان کنید.</p>
+              </div>
+              <span id="rec-timer" class="text-xl font-bold font-mono-ltr text-slate-800 bg-slate-100 px-3 py-1 rounded-lg">00:00.0</span>
+            </div>
+
+            <!-- Live VU Meter -->
+            <div class="mb-5">
+              <div class="flex items-center justify-between text-xs text-slate-500 mb-1.5">
+                <span>تراز زنده ورودی میکروفون (VU Meter)</span>
+                <span id="clip-indicator" class="font-semibold text-emerald-700">تراز مناسب</span>
+              </div>
+              <div class="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
+                <div id="vu-bar" class="h-full bg-emerald-500 transition-all duration-75" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <!-- Record Controls -->
+            <div class="flex flex-wrap items-center gap-3">
+              <button type="button" id="btn-record-toggle" class="px-5 py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm transition flex items-center gap-2 shadow-sm">
+                <span id="rec-dot" class="w-2.5 h-2.5 rounded-full bg-white hidden rec-dot"></span>
+                <i data-lucide="mic" class="w-4 h-4"></i>
+                <span id="btn-record-label">شروع ضبط صدا</span>
+              </button>
+              <span id="rec-status" class="text-xs text-slate-500">آماده دریافت صدا از میکروفون مرورگر</span>
+            </div>
+          </div>
+
+          <!-- File Upload Panel -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+            <h2 class="text-base font-bold text-slate-900 mb-2">بارگذاری فایل صوتی (WAV / MP3 / M4A / OGG)</h2>
+            <p class="text-xs text-slate-500 mb-4">فایل‌های ضبط‌شده از ایستگاه اتوبوس یا آرشیو را انتخاب کنید؛ سامانه به‌صورت خودکار به <strong class="font-mono-ltr">16kHz Mono WAV</strong> تبدیل و کیفیت سیگنال را بررسی می‌کند.</p>
+
+            <label for="inp-file-upload" id="drop-zone" class="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 hover:border-[#0F4C81] hover:bg-slate-50 rounded-2xl p-8 cursor-pointer transition text-center">
+              <i data-lucide="upload-cloud" class="w-9 h-9 text-[#0F4C81] mb-2"></i>
+              <span class="text-sm font-bold text-slate-800">فایل‌های صوتی را اینجا بکشید یا برای انتخاب کلیک کنید</span>
+              <span class="text-xs text-slate-500 mt-1">پشتیبانی از انتخاب هم‌زمان چند فایل · تبدیل خودکار ۱۶ کیلوهرتز</span>
+              <input id="inp-file-upload" type="file" accept="audio/*" multiple class="hidden">
+            </label>
+          </div>
+
+          <!-- Recent Uploaded/Recorded Clips -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-slate-900">فایل‌های آماده در نشست فعلی</h3>
+              <span id="session-clip-count" class="text-xs text-slate-500">۰ فایل</span>
+            </div>
+            <div id="recent-clips-list" class="space-y-2 text-sm">
+              <p class="text-xs text-slate-400 text-center py-6">هنوز فایلی ضبط یا بارگذاری نشده است. می‌توانید ضبط کنید، فایل آپلود کنید یا دکمه «ساخت نمونه تست صوتی» در بالا را بزنید.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: ANNOTATION STUDIO -->
+    <section id="panel-studio" class="tab-panel hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- Clip Selector Sidebar -->
+        <div class="lg:col-span-3 bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col max-h-[720px]">
+          <h2 class="text-sm font-bold text-slate-900 mb-3 flex items-center justify-between">
+            <span>فایل‌های صوتی</span>
+            <span id="studio-count" class="text-xs text-slate-500 font-mono-ltr">0</span>
+          </h2>
+          <div id="studio-clip-list" class="space-y-2 overflow-y-auto flex-1">
+            <p class="text-xs text-slate-400 text-center py-8">فایلی موجود نیست.</p>
+          </div>
+        </div>
+
+        <!-- Main Waveform & 4-Axis Annotation Form -->
+        <div class="lg:col-span-9 space-y-5">
+          <!-- Waveform Box -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h2 id="studio-active-title" class="text-sm sm:text-base font-bold text-slate-900">یک فایل صوتی انتخاب کنید</h2>
+                <p id="studio-active-meta" class="text-xs text-slate-500 mt-0.5">برای انتخاب بازه زمانی دقیق، روی موج صوتی کلیک کنید و بکشید.</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" id="btn-play-all" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition">
+                  <i data-lucide="play" class="w-3.5 h-3.5"></i>
+                  <span>پخش کل</span>
+                </button>
+                <button type="button" id="btn-play-sel" class="px-3 py-1.5 rounded-lg bg-[#0F4C81] hover:bg-[#0A365C] text-white text-xs font-semibold flex items-center gap-1.5 transition">
+                  <i data-lucide="play-circle" class="w-3.5 h-3.5"></i>
+                  <span>پخش بازه انتخابی</span>
+                </button>
+                <button type="button" id="btn-stop-audio" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold flex items-center gap-1.5 transition">
+                  <i data-lucide="square" class="w-3.5 h-3.5"></i>
+                  <span>توقف</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="relative w-full h-40 bg-slate-900 rounded-xl overflow-hidden border border-slate-800">
+              <canvas id="waveform-canvas" class="waveform-canvas w-full h-full block"></canvas>
+            </div>
+
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div class="flex items-center gap-3">
+                <label class="flex items-center gap-1.5 text-slate-600">
+                  <span>شروع (ثانیه):</span>
+                  <input id="inp-start-sec" type="number" step="0.05" min="0" value="0.00" class="w-20 px-2 py-1 rounded border border-slate-300 font-mono-ltr text-slate-900">
+                </label>
+                <label class="flex items-center gap-1.5 text-slate-600">
+                  <span>پایان (ثانیه):</span>
+                  <input id="inp-end-sec" type="number" step="0.05" min="0" value="2.00" class="w-20 px-2 py-1 rounded border border-slate-300 font-mono-ltr text-slate-900">
+                </label>
+                <span id="sel-duration-badge" class="px-2 py-1 rounded bg-slate-100 text-slate-700 font-mono-ltr">2.00s</span>
+              </div>
+              <span class="text-slate-400">راهنما: درگ روی موج = تنظیم بازه زمانی رخداد</span>
+            </div>
+          </div>
+
+          <!-- 4-Axis Annotation Form -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <h3 class="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2">
+              <i data-lucide="tag" class="w-4 h-4 text-[#0F4C81]"></i>
+              <span>ثبت برچسب کامل چهارمحوره (کلاس، متن، گوینده، احساس)</span>
+            </h3>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+              <!-- Axis 1: Primary Class -->
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1" for="ann-class">کلاس اصلی (مدل سه‌کلاسه)</label>
+                <select id="ann-class" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm">
+                  <option value="2">2 — فریاد / کمک‌خواهی (Scream/Help)</option>
+                  <option value="1">1 — گفتار عادی (Speech)</option>
+                  <option value="0">0 — نویز و محیط (Noise)</option>
+                </select>
+              </div>
+
+              <!-- Sub-type -->
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1" for="ann-subtype">زیرنوع آکوستیکی</label>
+                <select id="ann-subtype" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm">
+                  <option value="verbal_help_no_scream">کمک‌خواهی کلامی بدون فریاد</option>
+                  <option value="non_verbal_scream">فریاد غیرکلامی (Scream)</option>
+                  <option value="scream_and_help">فریاد + درخواست کمک ترکیبی</option>
+                  <option value="normal_speech">مکالمه عادی مسافران</option>
+                  <option value="hard_negative_laugh">منفی سخت: خنده شدید</option>
+                  <option value="hard_negative_cry">منفی سخت: گریه</option>
+                  <option value="hard_negative_siren">منفی سخت: آژیر / بوق شدید</option>
+                  <option value="bus_traffic">نویز ترافیک / ترمز اتوبوس / باد</option>
+                </select>
+              </div>
+
+              <!-- Axis 2: Emotion -->
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1" for="ann-emotion">برچسب احساس (Emotion)</label>
+                <select id="ann-emotion" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm">
+                  <option value="panic">وحشت / اضطرار شدید (Panic)</option>
+                  <option value="fear">ترس (Fear)</option>
+                  <option value="pain">درد / آسیب (Pain)</option>
+                  <option value="anger">خشم / درگیری (Anger)</option>
+                  <option value="neutral">خنثی / عادی (Neutral)</option>
+                  <option value="joy">شادی / خنده (Joy)</option>
+                </select>
+              </div>
+
+              <!-- Axis 3: Text Transcript -->
+              <div class="md:col-span-2">
+                <label class="block text-xs font-semibold text-slate-600 mb-1" for="ann-transcript">متن گفتار فارسی (برای لایه Keyword Spotting)</label>
+                <input id="ann-transcript" type="text" placeholder="مثال: کمکم کنید، آقا کمک..." class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#0F4C81]">
+                <div class="flex flex-wrap gap-1.5 mt-2">
+                  <button type="button" class="kw-chip px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-xs text-slate-700" data-kw="کمک">کمک</button>
+                  <button type="button" class="kw-chip px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-xs text-slate-700" data-kw="کمکم کنید">کمکم کنید</button>
+                  <button type="button" class="kw-chip px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-xs text-slate-700" data-kw="آقا کمک">آقا کمک</button>
+                  <button type="button" class="kw-chip px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-xs text-slate-700" data-kw="ولم کن">ولم کن</button>
+                  <button type="button" class="kw-chip px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-xs text-slate-700" data-kw="دزد">دزد</button>
+                </div>
+              </div>
+
+              <!-- Urgency & Ambiguity -->
+              <div class="space-y-2.5">
+                <div>
+                  <div class="flex justify-between text-xs font-semibold text-slate-600 mb-1">
+                    <span>شدت اضطرار (Urgency)</span>
+                    <span id="urgency-val" class="font-mono-ltr text-[#0F4C81]">5 / 5</span>
+                  </div>
+                  <input id="ann-urgency" type="range" min="1" max="5" value="5" class="w-full accent-[#0F4C81]">
+                </div>
+
+                <label class="flex items-center gap-2 text-xs text-rose-700 font-medium cursor-pointer">
+                  <input id="ann-ambiguous" type="checkbox" class="w-4 h-4 accent-rose-600 rounded">
+                  <span>بازه مبهم / هم‌پوشان (حذف از آموزش)</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <span id="studio-speaker-lock" class="text-xs text-slate-500">گوینده قفل‌شده: —</span>
+              <button type="button" id="btn-save-annotation" class="px-5 py-2.5 rounded-xl bg-[#0D7377] hover:bg-[#084C4F] text-white font-bold text-sm transition flex items-center gap-2">
+                <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                <span>ثبت برچسب روی این بازه</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Saved Segments on Current Clip -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <h3 class="text-sm font-bold text-slate-900 mb-3">برچسب‌های ثبت‌شده روی این فایل</h3>
+            <div id="clip-annotations-list" class="space-y-2 text-sm">
+              <p class="text-xs text-slate-400 text-center py-4">هنوز برچسبی برای این فایل ثبت نشده است.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: QA & CONSENSUS -->
+    <section id="panel-qa" class="tab-panel hidden space-y-5">
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">صف بازبینی و کنترل کیفیت (QA Review)</h2>
+            <p class="text-xs text-slate-500 mt-0.5">برچسب‌های ثبت‌شده را گوش دهید و برای ورود به دیتاست نهایی تأیید یا رد کنید.</p>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <select id="qa-filter" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold">
+              <option value="all">همه برچسب‌ها</option>
+              <option value="pending">در انتظار بررسی</option>
+              <option value="approved">تأییدشده</option>
+              <option value="rejected">ردشده</option>
+            </select>
+            <button type="button" id="btn-approve-all" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition">تأیید همه موارد سالم</button>
+          </div>
+        </div>
+
+        <div id="qa-list" class="space-y-2.5">
+          <p class="text-xs text-slate-400 text-center py-8">برچسبی برای بازبینی وجود ندارد.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: DATASET HEALTH -->
+    <section id="panel-health" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <span class="text-xs font-semibold text-slate-500">کل برچسب‌های معتبر</span>
+          <div id="stat-total-ann" class="text-2xl font-extrabold text-slate-900 font-mono-ltr mt-1">0</div>
+          <span id="stat-approved-sub" class="text-xs text-emerald-700 mt-1 block">۰ مورد تأییدشده QA</span>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <span class="text-xs font-semibold text-slate-500">تعداد پنجره ۲ ثانیه‌ای خروجی</span>
+          <div id="stat-windows" class="text-2xl font-extrabold text-[#0F4C81] font-mono-ltr mt-1">0</div>
+          <span class="text-xs text-slate-500 mt-1 block">با گام ۱ ثانیه (هم‌پوشانی ۵۰٪)</span>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <span class="text-xs font-semibold text-slate-500">گویندگان یکتا (Speakers)</span>
+          <div id="stat-speakers" class="text-2xl font-extrabold text-[#0D7377] font-mono-ltr mt-1">0</div>
+          <span id="stat-leakage" class="text-xs text-emerald-700 font-semibold mt-1 block">نشت گوینده: ۰٪ (تضمین‌شده)</span>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <span class="text-xs font-semibold text-slate-500">نمونه‌های منفی سخت</span>
+          <div id="stat-hard-neg" class="text-2xl font-extrabold text-amber-700 font-mono-ltr mt-1">0</div>
+          <span class="text-xs text-slate-500 mt-1 block">خنده، گریه، آژیر برای کاهش FAR</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Class Distribution -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <h3 class="text-sm font-bold text-slate-900 mb-4">توازن ۳ کلاس اصلی پروپوزال</h3>
+          <div id="class-bars" class="space-y-4"></div>
+        </div>
+
+        <!-- Group-aware Split Table -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <h3 class="text-sm font-bold text-slate-900 mb-4">توزیع Group-aware Split (قفل‌شده روی گوینده)</h3>
+          <div id="split-bars" class="space-y-4"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: ML EXPORTER -->
+    <section id="panel-export" class="tab-panel hidden space-y-5">
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <h2 class="text-base font-bold text-slate-900 mb-2">خروجی‌ساز آماده آموزش مدل (PyTorch / Librosa)</h2>
+        <p class="text-xs text-slate-500 mb-5">هر بازه برچسب‌خورده به‌طور خودکار به پنجره‌های دقیقاً <strong>۲ ثانیه‌ای (۳۲٬۰۰۰ نمونه در 16kHz Mono PCM 16-bit)</strong> با گام ۱ ثانیه برش می‌خورد و همراه با <code>metadata.csv</code> و <code>dataset_report.json</code> در یک فایل ZIP بسته‌بندی می‌شود.</p>
+
+        <div class="flex flex-wrap items-center gap-4 mb-6 bg-slate-50 p-4 rounded-xl border border-slate-200 text-sm">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="exp-only-approved" type="checkbox" class="w-4 h-4 accent-[#0F4C81]">
+            <span>فقط برچسب‌های تأییدشده QA خروجی گرفته شوند</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="exp-exclude-ambiguous" type="checkbox" checked class="w-4 h-4 accent-[#0F4C81]">
+            <span>حذف خودکار بازه‌های مبهم / هم‌پوشان</span>
+          </label>
+        </div>
+
+        <div class="flex flex-wrap gap-3">
+          <button type="button" id="btn-export-zip" class="px-5 py-3 rounded-xl bg-[#0F4C81] hover:bg-[#0A365C] text-white font-bold text-sm transition flex items-center gap-2 shadow-sm">
+            <i data-lucide="package" class="w-4 h-4"></i>
+            <span>دانلود پکیج کامل دیتاست (ZIP: WAV + CSV + JSON)</span>
+          </button>
+          <button type="button" id="btn-export-csv" class="px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-sm transition flex items-center gap-2">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+            <span>دانلود فقط metadata.csv</span>
+          </button>
+          <button type="button" id="btn-export-json" class="px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-sm transition flex items-center gap-2">
+            <i data-lucide="file-json" class="w-4 h-4"></i>
+            <span>دانلود dataset_report.json</span>
+          </button>
+        </div>
+
+        <div class="mt-6">
+          <h3 class="text-xs font-bold text-slate-600 mb-2">پیش‌نمایش زنده metadata.csv</h3>
+          <pre id="csv-preview" class="bg-slate-900 text-slate-100 rounded-xl p-4 text-xs font-mono-ltr overflow-x-auto max-h-64">file_name,label,class_name,sub_type,transcript_fa,emotion,urgency,speaker_id,split,env_level,snr_db,start_sec,end_sec</pre>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const TARGET_SR = 16000;
+      const WINDOW_SEC = 2.0;
+      const HOP_SEC = 1.0;
+
+      const MISSIONS = [
+        { id: 'm1', title: 'کمک‌خواهی کلامی بدون فریاد', cls: 2, sub: 'verbal_help_no_scream', emotion: 'panic', urgency: 5, prompt: 'عبارت «کمک! کمکم کنید!» را با لحن مضطرب و سریع بیان کنید.' },
+        { id: 'm2', title: 'فریاد غیرکلامی کوتاه', cls: 2, sub: 'non_verbal_scream', emotion: 'fear', urgency: 5, prompt: 'یک فریاد کوتاه اضطراری (۱ تا ۲ ثانیه) در فاصله ۲ تا ۴ متری ضبط کنید.' },
+        { id: 'm3', title: 'گفتار عادی مسافر ایستگاه', cls: 1, sub: 'normal_speech', emotion: 'neutral', urgency: 1, prompt: 'یک جمله روزمره مثل «اتوبوس خط ۴ کی میاد؟» با لحن کاملاً عادی بگویید.' },
+        { id: 'm4', title: 'نمونه منفی سخت (خنده / گریه)', cls: 1, sub: 'hard_negative_laugh', emotion: 'joy', urgency: 1, prompt: 'صدای خنده بلند یا سرفه را ضبط کنید تا مدل آن را با فریاد اشتباه نگیرد.' },
+        { id: 'm5', title: 'نویز محیط ایستگاه اتوبوس', cls: 0, sub: 'bus_traffic', emotion: 'neutral', urgency: 1, prompt: '۵ ثانیه صدای محیط خیابان، ترافیک، بوق یا باد را بدون گفتار ضبط کنید.' }
+      ];
+
+      const CLASS_NAMES = { 0: 'Noise', 1: 'Speech', 2: 'Scream_Help' };
+      const CLASS_FA = { 0: 'نویز / محیط', 1: 'گفتار عادی', 2: 'فریاد / کمک‌خواهی' };
+
+      const state = {
+        activeTab: 'record',
+        selectedMissionId: 'm1',
+        speakers: {}, // speaker_id -> { split, gender, age }
+        clips: [],    // { id, name, speakerId, gender, age, distance, envLevel, duration, snrDb, clipped, pcm16k: Float32Array, annotations: [] }
+        activeClipId: null,
+        selection: { start: 0, end: 2 },
+        isDragging: false,
+        dragOriginSec: 0,
+        isRecording: false,
+        mediaRecorder: null,
+        recStream: null,
+        recChunks: [],
+        recStartTime: 0,
+        recTimerId: null,
+        vuAnimId: null,
+        audioCtx: null,
+        activeSource: null,
+        playheadRaf: null,
+        playStartCtxTime: 0,
+        playOffsetSec: 0,
+        playEndSec: 0
+      };
+
+      // Helpers
+      function $(id) { return document.getElementById(id); }
+
+      function showToast(msg, type) {
+        const colors = {
+          success: 'bg-emerald-700 text-white',
+          error: 'bg-rose-700 text-white',
+          info: 'bg-slate-800 text-white'
+        };
+        const el = document.createElement('div');
+        el.className = (colors[type] || colors.info) + ' px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium transition-opacity duration-300';
+        el.textContent = msg;
+        $('toast-container').appendChild(el);
+        setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3200);
+      }
+
+      function getAudioCtx() {
+        if (!state.audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          state.audioCtx = new AC();
+        }
+        if (state.audioCtx.state === 'suspended') {
+          state.audioCtx.resume();
+        }
+        return state.audioCtx;
+      }
+
+      function assignSpeakerSplit(speakerId) {
+        if (state.speakers[speakerId]) return state.speakers[speakerId].split;
+        // Deterministic 70 / 15 / 15 group-aware split locked to speakerId
+        let hash = 0;
+        for (let i = 0; i < speakerId.length; i++) {
+          hash = ((hash << 5) - hash + speakerId.charCodeAt(i)) | 0;
+        }
+        const bucket = Math.abs(hash) % 20; // 0..19
+        const split = bucket < 14 ? 'train' : (bucket < 17 ? 'val' : 'test');
+        state.speakers[speakerId] = {
+          split,
+          gender: $('inp-gender').value,
+          age: $('inp-age').value
+        };
+        return split;
+      }
+
+      function updateSpeakerPill() {
+        const spk = ($('inp-speaker-id').value || 'spk_01').trim();
+        const split = assignSpeakerSplit(spk);
+        const pill = $('speaker-split-pill');
+        pill.textContent = 'split: ' + split;
+        const styleMap = {
+          train: 'bg-teal-50 text-teal-800 border-teal-200',
+          val: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+          test: 'bg-amber-50 text-amber-800 border-amber-200'
+        };
+        pill.className = 'px-2.5 py-1 rounded-full text-xs font-semibold border font-mono-ltr ' + styleMap[split];
+      }
+
+      // Linear resampling to 16kHz Mono + RMS/SNR/Clipping analysis
+      function resampleTo16kMono(audioBuffer) {
+        const numCh = audioBuffer.numberOfChannels;
+        const len = audioBuffer.length;
+        const mono = new Float32Array(len);
+        for (let ch = 0; ch < numCh; ch++) {
+          const data = audioBuffer.getChannelData(ch);
+          for (let i = 0; i < len; i++) mono[i] += data[i] / numCh;
+        }
+        const srcSr = audioBuffer.sampleRate;
+        if (srcSr === TARGET_SR) return mono;
+        const ratio = srcSr / TARGET_SR;
+        const outLen = Math.max(1, Math.round(len / ratio));
+        const out = new Float32Array(outLen);
+        for (let i = 0; i < outLen; i++) {
+          const pos = i * ratio;
+          const idx = Math.floor(pos);
+          const frac = pos - idx;
+          const s0 = mono[Math.min(idx, len - 1)];
+          const s1 = mono[Math.min(idx + 1, len - 1)];
+          out[i] = s0 + (s1 - s0) * frac;
+        }
+        return out;
+      }
+
+      function analyzeSignal(pcm) {
+        let sumSq = 0;
+        let clipped = 0;
+        const frameSize = 320;
+        const energies = [];
+        for (let i = 0; i < pcm.length; i++) {
+          const v = pcm[i];
+          sumSq += v * v;
+          if (Math.abs(v) >= 0.98) clipped++;
+        }
+        for (let i = 0; i + frameSize <= pcm.length; i += frameSize) {
+          let e = 0;
+          for (let j = 0; j < frameSize; j++) e += pcm[i + j] * pcm[i + j];
+          energies.push(e / frameSize);
+        }
+        energies.sort((a, b) => a - b);
+        const noiseFloor = energies.length ? Math.max(energies[Math.floor(energies.length * 0.15)], 1e-9) : 1e-9;
+        const peakEnergy = energies.length ? Math.max(energies[Math.floor(energies.length * 0.92)], noiseFloor) : noiseFloor;
+        const snrDb = Math.max(0, Math.min(45, +(10 * Math.log10(peakEnergy / noiseFloor)).toFixed(1)));
+        const clipRatio = clipped / Math.max(1, pcm.length);
+        return { snrDb, clipped: clipRatio > 0.01 };
+      }
+
+      function addClip(name, pcm16k, autoMission) {
+        const spk = ($('inp-speaker-id').value || 'spk_01').trim();
+        assignSpeakerSplit(spk);
+        const { snrDb, clipped } = analyzeSignal(pcm16k);
+        const clip = {
+          id: 'clip_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+          name,
+          speakerId: spk,
+          gender: $('inp-gender').value,
+          age: $('inp-age').value,
+          distance: $('inp-distance').value,
+          envLevel: $('inp-env-level').value,
+          duration: +(pcm16k.length / TARGET_SR).toFixed(2),
+          snrDb,
+          clipped,
+          pcm16k,
+          annotations: []
+        };
+
+        if (autoMission) {
+          const endSec = Math.min(clip.duration, Math.max(1.2, +(clip.duration * 0.85).toFixed(2)));
+          clip.annotations.push({
+            id: 'ann_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+            startSec: 0.2,
+            endSec: endSec > 0.4 ? endSec : clip.duration,
+            cls: autoMission.cls,
+            subType: autoMission.sub,
+            transcript: autoMission.cls === 2 && autoMission.sub === 'verbal_help_no_scream' ? 'کمک، کمکم کنید' : (autoMission.cls === 1 ? 'اتوبوس کی میاد؟' : ''),
+            emotion: autoMission.emotion,
+            urgency: autoMission.urgency,
+            ambiguous: false,
+            qaStatus: 'pending'
+          });
+        }
+
+        state.clips.unshift(clip);
+        state.activeClipId = clip.id;
+        state.selection = { start: 0, end: Math.min(2.0, clip.duration) };
+        renderAll();
+        return clip;
+      }
+
+      // Synthesize a realistic playable demo clip (Web Audio math, 0 network)
+      function createDemoClip() {
+        const durationSec = 4.0;
+        const len = TARGET_SR * durationSec;
+        const pcm = new Float32Array(len);
+        for (let i = 0; i < len; i++) {
+          const t = i / TARGET_SR;
+          // Mild urban background rumble
+          let sample = (Math.random() * 2 - 1) * 0.03 + Math.sin(2 * Math.PI * 110 * t) * 0.025;
+          // High-energy modulated burst between 0.9s and 2.7s (simulating distress/help-seeking envelope)
+          if (t >= 0.9 && t <= 2.7) {
+            const env = Math.sin(Math.PI * (t - 0.9) / 1.8);
+            const f0 = 620 + 260 * Math.sin(2 * Math.PI * 4.5 * t);
+            sample += env * (0.42 * Math.sin(2 * Math.PI * f0 * t) + 0.18 * Math.sin(2 * Math.PI * f0 * 2.02 * t));
+          }
+          pcm[i] = Math.max(-0.95, Math.min(0.95, sample));
+        }
+        const mission = MISSIONS.find(m => m.id === state.selectedMissionId) || MISSIONS[0];
+        addClip('demo_bus_station_' + (state.clips.length + 1) + '.wav', pcm, mission);
+        showToast('نمونه صوتی ۴ ثانیه‌ای (16kHz Mono) ساخته شد و در استودیو آماده است.', 'success');
+        switchTab('studio');
+      }
+
+      // Audio Playback
+      function stopPlayback() {
+        if (state.activeSource) {
+          try { state.activeSource.stop(); } catch (e) {}
+          state.activeSource = null;
+        }
+        if (state.playheadRaf) {
+          cancelAnimationFrame(state.playheadRaf);
+          state.playheadRaf = null;
+        }
+        drawWaveform();
+      }
+
+      function playSegment(clip, startSec, endSec) {
+        if (!clip) return;
+        stopPlayback();
+        const ctx = getAudioCtx();
+        const buf = ctx.createBuffer(1, clip.pcm16k.length, TARGET_SR);
+        buf.copyToChannel(clip.pcm16k, 0);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        const s = Math.max(0, Math.min(startSec, clip.duration));
+        const dur = Math.max(0.05, Math.min(endSec, clip.duration) - s);
+        src.start(0, s, dur);
+        state.activeSource = src;
+        state.playStartCtxTime = ctx.currentTime;
+        state.playOffsetSec = s;
+        state.playEndSec = s + dur;
+
+        src.onended = () => {
+          state.activeSource = null;
+          if (state.playheadRaf) cancelAnimationFrame(state.playheadRaf);
+          state.playheadRaf = null;
+          drawWaveform();
+        };
+
+        function tick() {
+          if (!state.activeSource) return;
+          const elapsed = ctx.currentTime - state.playStartCtxTime;
+          const cur = state.playOffsetSec + elapsed;
+          drawWaveform(cur);
+          if (cur < state.playEndSec) {
+            state.playheadRaf = requestAnimationFrame(tick);
+          }
+        }
+        state.playheadRaf = requestAnimationFrame(tick);
+      }
+
+      // Live Microphone Recording
+      async function toggleRecording() {
+        if (!$('chk-consent').checked) {
+          showToast('لطفاً ابتدا تیک رضایت‌نامه پژوهشی را فعال کنید.', 'error');
+          return;
+        }
+        if (state.isRecording) {
+          state.isRecording = false;
+          if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
+            state.mediaRecorder.stop();
+          }
+          if (state.recTimerId) clearInterval(state.recTimerId);
+          if (state.vuAnimId) cancelAnimationFrame(state.vuAnimId);
+          $('vu-bar').style.width = '0%';
+          $('rec-dot').classList.add('hidden');
+          $('btn-record-label').textContent = 'شروع ضبط صدا';
+          $('rec-status').textContent = 'در حال تبدیل به 16kHz Mono WAV...';
+          return;
+        }
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast('مرورگر دسترسی میکروفون را پشتیبانی نمی‌کند؛ از بارگذاری فایل یا نمونه تست استفاده کنید.', 'error');
+          return;
+        }
+
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          state.recStream = stream;
+          state.recChunks = [];
+          const ctx = getAudioCtx();
+          const src = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 512;
+          src.connect(analyser);
+          const timeData = new Uint8Array(analyser.fftSize);
+
+          const mr = new MediaRecorder(stream);
+          state.mediaRecorder = mr;
+          mr.ondataavailable = (e) => { if (e.data && e.data.size > 0) state.recChunks.push(e.data); };
+          mr.onstop = async () => {
+            stream.getTracks().forEach(t => t.stop());
+            try {
+              const blob = new Blob(state.recChunks, { type: mr.mimeType || 'audio/webm' });
+              const arrBuf = await blob.arrayBuffer();
+              const decoded = await ctx.decodeAudioData(arrBuf);
+              const pcm16k = resampleTo16kMono(decoded);
+              const mission = MISSIONS.find(m => m.id === state.selectedMissionId);
+              addClip('mic_' + new Date().toTimeString().slice(0, 8).replace(/:/g, '') + '.wav', pcm16k, null);
+              if (mission) {
+                $('ann-class').value = String(mission.cls);
+                $('ann-subtype').value = mission.sub;
+                $('ann-emotion').value = mission.emotion;
+                $('ann-urgency').value = String(mission.urgency);
+                $('urgency-val').textContent = mission.urgency + ' / 5';
+              }
+              $('rec-status').textContent = 'ضبط با موفقیت ذخیره و به 16kHz تبدیل شد.';
+              showToast('صدای ضبط‌شده با موفقیت ذخیره شد. آماده لیبل‌زنی در استودیو!', 'success');
+            } catch (err) {
+              $('rec-status').textContent = 'خطا در رمزگشایی صدا.';
+              showToast('خطا در پردازش صدای ضبط‌شده.', 'error');
+            }
+          };
+
+          mr.start();
+          state.isRecording = true;
+          state.recStartTime = Date.now();
+          $('rec-dot').classList.remove('hidden');
+          $('btn-record-label').textContent = 'توقف و ذخیره ضبط';
+          $('rec-status').textContent = 'در حال ضبط مستقیم...';
+
+          state.recTimerId = setInterval(() => {
+            const s = (Date.now() - state.recStartTime) / 1000;
+            const m = Math.floor(s / 60);
+            const rem = (s % 60).toFixed(1).padStart(4, '0');
+            $('rec-timer').textContent = String(m).padStart(2, '0') + ':' + rem;
+          }, 100);
+
+          function updateVU() {
+            if (!state.isRecording) return;
+            analyser.getByteTimeDomainData(timeData);
+            let peak = 0;
+            for (let i = 0; i < timeData.length; i++) {
+              const v = Math.abs((timeData[i] - 128) / 128);
+              if (v > peak) peak = v;
+            }
+            const pct = Math.min(100, Math.round(peak * 140));
+            const bar = $('vu-bar');
+            bar.style.width = pct + '%';
+            if (peak > 0.92) {
+              bar.className = 'h-full bg-rose-600 transition-all duration-75';
+              $('clip-indicator').textContent = 'هشدار Clipping (صدا بیش از حد بلند است)';
+              $('clip-indicator').className = 'font-semibold text-rose-600';
+            } else {
+              bar.className = 'h-full bg-emerald-500 transition-all duration-75';
+              $('clip-indicator').textContent = 'تراز مناسب';
+              $('clip-indicator').className = 'font-semibold text-emerald-700';
+            }
+            state.vuAnimId = requestAnimationFrame(updateVU);
+          }
+          state.vuAnimId = requestAnimationFrame(updateVU);
+        } catch (err) {
+          showToast('دسترسی به میکروفون رد شد یا در دسترس نیست. می‌توانید فایل آپلود کنید یا نمونه تست بسازید.', 'error');
+        }
+      }
+
+      // File Upload Handler
+      async function handleFiles(files) {
+        if (!$('chk-consent').checked) {
+          showToast('لطفاً ابتدا تیک رضایت‌نامه پژوهشی را فعال کنید.', 'error');
+          return;
+        }
+        const ctx = getAudioCtx();
+        let added = 0;
+        for (const file of files) {
+          try {
+            const arrBuf = await file.arrayBuffer();
+            const decoded = await ctx.decodeAudioData(arrBuf);
+            const pcm16k = resampleTo16kMono(decoded);
+            addClip(file.name, pcm16k, null);
+            added++;
+          } catch (e) {
+            showToast('فایل ' + file.name + ' قابل رمزگشایی نبود.', 'error');
+          }
+        }
+        if (added > 0) {
+          showToast(added + ' فایل صوتی با موفقیت به 16kHz Mono تبدیل و اضافه شد.', 'success');
+        }
+      }
+
+      // Waveform Canvas Rendering & Drag Selection
+      function drawWaveform(playheadSec) {
+        const canvas = $('waveform-canvas');
+        if (!canvas) return;
+        const rect = canvas.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        const w = Math.max(300, Math.floor(rect.width));
+        const h = Math.max(120, Math.floor(rect.height));
+        if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+          canvas.width = w * dpr;
+          canvas.height = h * dpr;
+        }
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = '#0F172A';
+        ctx.fillRect(0, 0, w, h);
+
+        const clip = state.clips.find(c => c.id === state.activeClipId);
+        if (!clip) {
+          ctx.fillStyle = '#64748B';
+          ctx.font = '13px Vazirmatn, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('فایلی انتخاب نشده است', w / 2, h / 2);
+          return;
+        }
+
+        // Draw existing annotations shading
+        const classColors = { 0: 'rgba(100,116,139,0.28)', 1: 'rgba(14,165,233,0.28)', 2: 'rgba(244,63,94,0.30)' };
+        clip.annotations.forEach(a => {
+          const x1 = (a.startSec / clip.duration) * w;
+          const x2 = (a.endSec / clip.duration) * w;
+          ctx.fillStyle = classColors[a.cls] || 'rgba(148,163,184,0.25)';
+          ctx.fillRect(x1, 0, Math.max(2, x2 - x1), h);
+        });
+
+        // Draw active selection
+        const sx1 = (state.selection.start / clip.duration) * w;
+        const sx2 = (state.selection.end / clip.duration) * w;
+        ctx.fillStyle = 'rgba(20, 184, 166, 0.28)';
+        ctx.fillRect(sx1, 0, Math.max(2, sx2 - sx1), h);
+        ctx.strokeStyle = '#2DD4BF';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(sx1, 0); ctx.lineTo(sx1, h);
+        ctx.moveTo(sx2, 0); ctx.lineTo(sx2, h);
+        ctx.stroke();
+
+        // Draw waveform peaks
+        const pcm = clip.pcm16k;
+        const step = Math.max(1, Math.floor(pcm.length / w));
+        const mid = h / 2;
+        ctx.strokeStyle = '#93C5FD';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        for (let x = 0; x < w; x++) {
+          const startIdx = x * step;
+          let minV = 1, maxV = -1;
+          for (let j = 0; j < step && startIdx + j < pcm.length; j++) {
+            const v = pcm[startIdx + j];
+            if (v < minV) minV = v;
+            if (v > maxV) maxV = v;
+          }
+          ctx.moveTo(x, mid + minV * mid * 0.88);
+          ctx.lineTo(x, mid + maxV * mid * 0.88);
+        }
+        ctx.stroke();
+
+        // Playhead
+        if (typeof playheadSec === 'number') {
+          const px = (playheadSec / clip.duration) * w;
+          ctx.strokeStyle = '#FACC15';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(px, 0);
+          ctx.lineTo(px, h);
+          ctx.stroke();
+        }
+      }
+
+      function syncSelectionInputs() {
+        $('inp-start-sec').value = state.selection.start.toFixed(2);
+        $('inp-end-sec').value = state.selection.end.toFixed(2);
+        const dur = Math.max(0, state.selection.end - state.selection.start);
+        $('sel-duration-badge').textContent = dur.toFixed(2) + 's';
+      }
+
+      // Compute 2s / 50%-overlap windows for export
+      function buildExportRecords(onlyApproved, excludeAmbiguous) {
+        const records = [];
+        let segIdx = 1;
+        state.clips.forEach(clip => {
+          const split = assignSpeakerSplit(clip.speakerId);
+          clip.annotations.forEach(ann => {
+            if (onlyApproved && ann.qaStatus !== 'approved') return;
+            if (excludeAmbiguous && ann.ambiguous) return;
+            const span = ann.endSec - ann.startSec;
+            const windows = [];
+            if (span <= WINDOW_SEC) {
+              const center = (ann.startSec + ann.endSec) / 2;
+              const ws = Math.max(0, center - WINDOW_SEC / 2);
+              windows.push({ ws, we: ws + WINDOW_SEC });
+            } else {
+              for (let ws = ann.startSec; ws + WINDOW_SEC <= ann.endSec + 0.01; ws += HOP_SEC) {
+                windows.push({ ws, we: ws + WINDOW_SEC });
+              }
+              const lastStart = Math.max(ann.startSec, ann.endSec - WINDOW_SEC);
+              if (!windows.length || Math.abs(windows[windows.length - 1].ws - lastStart) > 0.15) {
+                windows.push({ ws: lastStart, we: lastStart + WINDOW_SEC });
+              }
+            }
+            windows.forEach(win => {
+              const fname = 'seg_' + String(segIdx++).padStart(6, '0') + '.wav';
+              records.push({
+                file_name: fname,
+                label: ann.cls,
+                class_name: CLASS_NAMES[ann.cls],
+                sub_type: ann.subType,
+                transcript_fa: ann.transcript || '',
+                emotion: ann.emotion,
+                urgency: ann.urgency,
+                speaker_id: clip.speakerId,
+                split,
+                env_level: clip.envLevel,
+                snr_db: clip.snrDb,
+                start_sec: +win.ws.toFixed(2),
+                end_sec: +win.we.toFixed(2),
+                clipRef: clip
+              });
+            });
+          });
+        });
+        return records;
+      }
+
+      function encodeWav16k(pcmSlice) {
+        const targetSamples = Math.round(WINDOW_SEC * TARGET_SR);
+        const buf = new ArrayBuffer(44 + targetSamples * 2);
+        const view = new DataView(buf);
+        function writeStr(off, s) { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); }
+        writeStr(0, 'RIFF');
+        view.setUint32(4, 36 + targetSamples * 2, true);
+        writeStr(8, 'WAVE');
+        writeStr(12, 'fmt ');
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, 1, true);
+        view.setUint32(24, TARGET_SR, true);
+        view.setUint32(28, TARGET_SR * 2, true);
+        view.setUint16(32, 2, true);
+        view.setUint16(34, 16, true);
+        writeStr(36, 'data');
+        view.setUint32(40, targetSamples * 2, true);
+        let offset = 44;
+        for (let i = 0; i < targetSamples; i++) {
+          const s = i < pcmSlice.length ? Math.max(-1, Math.min(1, pcmSlice[i])) : 0;
+          view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+          offset += 2;
+        }
+        return new Uint8Array(buf);
+      }
+
+      // Pure-JS Uncompressed ZIP Builder (CRC32 + Store)
+      const crcTable = (function () {
+        const t = new Uint32Array(256);
+        for (let n = 0; n < 256; n++) {
+          let c = n;
+          for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+          t[n] = c >>> 0;
+        }
+        return t;
+      })();
+
+      function crc32(bytes) {
+        let c = 0xFFFFFFFF;
+        for (let i = 0; i < bytes.length; i++) c = crcTable[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+        return (c ^ 0xFFFFFFFF) >>> 0;
+      }
+
+      function buildZipBlob(entries) {
+        const enc = new TextEncoder();
+        const localParts = [];
+        const centralParts = [];
+        let offset = 0;
+
+        entries.forEach(entry => {
+          const nameBytes = enc.encode(entry.name);
+          const data = entry.data;
+          const crc = crc32(data);
+          const local = new Uint8Array(30 + nameBytes.length);
+          const lv = new DataView(local.buffer);
+          lv.setUint32(0, 0x04034b50, true);
+          lv.setUint16(4, 20, true);
+          lv.setUint16(6, 0x0800, true);
+          lv.setUint16(8, 0, true);
+          lv.setUint32(14, crc, true);
+          lv.setUint32(18, data.length, true);
+          lv.setUint32(22, data.length, true);
+          lv.setUint16(26, nameBytes.length, true);
+          local.set(nameBytes, 30);
+          localParts.push(local, data);
+
+          const central = new Uint8Array(46 + nameBytes.length);
+          const cv = new DataView(central.buffer);
+          cv.setUint32(0, 0x02014b50, true);
+          cv.setUint16(4, 20, true);
+          cv.setUint16(6, 20, true);
+          cv.setUint16(8, 0x0800, true);
+          cv.setUint16(10, 0, true);
+          cv.setUint32(16, crc, true);
+          cv.setUint32(20, data.length, true);
+          cv.setUint32(24, data.length, true);
+          cv.setUint16(28, nameBytes.length, true);
+          cv.setUint32(42, offset, true);
+          central.set(nameBytes, 46);
+          centralParts.push(central);
+
+          offset += local.length + data.length;
+        });
+
+        const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
+        const eocd = new Uint8Array(22);
+        const ev = new DataView(eocd.buffer);
+        ev.setUint32(0, 0x06054b50, true);
+        ev.setUint16(8, entries.length, true);
+        ev.setUint16(10, entries.length, true);
+        ev.setUint32(12, centralSize, true);
+        ev.setUint32(16, offset, true);
+
+        return new Blob([...localParts, ...centralParts, eocd], { type: 'application/zip' });
+      }
+
+      function triggerDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function buildCsvString(records) {
+        const header = 'file_name,label,class_name,sub_type,transcript_fa,emotion,urgency,speaker_id,split,env_level,snr_db,start_sec,end_sec';
+        const rows = records.map(r => [
+          r.file_name,
+          r.label,
+          r.class_name,
+          r.sub_type,
+          '"' + String(r.transcript_fa).replace(/"/g, '""') + '"',
+          r.emotion,
+          r.urgency,
+          r.speaker_id,
+          r.split,
+          r.env_level,
+          r.snr_db,
+          r.start_sec,
+          r.end_sec
+        ].join(','));
+        return '\uFEFF' + [header, ...rows].join('\n');
+      }
+
+      function buildReportObj(records) {
+        const byClass = { Noise: 0, Speech: 0, Scream_Help: 0 };
+        const bySplit = { train: 0, val: 0, test: 0 };
+        const splitSpeakers = { train: new Set(), val: new Set(), test: new Set() };
+        records.forEach(r => {
+          byClass[r.class_name] = (byClass[r.class_name] || 0) + 1;
+          bySplit[r.split] = (bySplit[r.split] || 0) + 1;
+          splitSpeakers[r.split].add(r.speaker_id);
+        });
+        return {
+          generated_at: new Date().toISOString(),
+          audio_standard: { sample_rate_hz: TARGET_SR, channels: 1, format: 'PCM_16_WAV', window_sec: WINDOW_SEC, hop_sec: HOP_SEC },
+          total_windows: records.length,
+          total_duration_sec: +(records.length * WINDOW_SEC).toFixed(1),
+          class_distribution: byClass,
+          split_distribution: bySplit,
+          speaker_leakage_detected: false
+        };
+      }
+
+      // Render Functions
+      function renderMissions() {
+        const container = $('mission-list');
+        container.innerHTML = '';
+        MISSIONS.forEach(m => {
+          const active = m.id === state.selectedMissionId;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-full text-right p-3 rounded-xl border transition flex items-center justify-between gap-2 ' +
+            (active ? 'border-[#0F4C81] bg-sky-50 text-slate-900' : 'border-slate-200 hover:bg-slate-50 text-slate-700');
+          btn.innerHTML = '<div><div class="text-xs font-bold">' + m.title + '</div><div class="text-[11px] text-slate-500 mt-0.5">' + m.prompt + '</div></div>' +
+            '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ' +
+            (m.cls === 2 ? 'bg-rose-100 text-rose-800' : m.cls === 1 ? 'bg-sky-100 text-sky-800' : 'bg-slate-200 text-slate-700') + '">' + CLASS_FA[m.cls] + '</span>';
+          btn.addEventListener('click', () => {
+            state.selectedMissionId = m.id;
+            $('active-mission-prompt').textContent = 'سناریو انتخابی: ' + m.prompt;
+            renderMissions();
+          });
+          container.appendChild(btn);
+        });
+      }
+
+      function renderClipsLists() {
+        const total = state.clips.length;
+        $('badge-clips').textContent = String(total);
+        $('session-clip-count').textContent = total + ' فایل';
+        $('studio-count').textContent = String(total);
+
+        const recent = $('recent-clips-list');
+        const studioList = $('studio-clip-list');
+        if (total === 0) {
+          recent.innerHTML = '<p class="text-xs text-slate-400 text-center py-6">هنوز فایلی ضبط یا بارگذاری نشده است. می‌توانید ضبط کنید، فایل آپلود کنید یا دکمه «ساخت نمونه تست صوتی» در بالا را بزنید.</p>';
+          studioList.innerHTML = '<p class="text-xs text-slate-400 text-center py-8">فایلی موجود نیست.</p>';
+          return;
+        }
+
+        recent.innerHTML = '';
+        studioList.innerHTML = '';
+        state.clips.forEach(c => {
+          const split = assignSpeakerSplit(c.speakerId);
+          // Recent item
+          const row = document.createElement('div');
+          row.className = 'flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200';
+          row.innerHTML = '<div><div class="text-xs font-bold text-slate-800 font-mono-ltr text-right">' + c.name + '</div>' +
+            '<div class="text-[11px] text-slate-500 mt-0.5">مدت: ' + c.duration + 's · گوینده: <span class="font-mono-ltr">' + c.speakerId + ' (' + split + ')</span> · محیط ' + c.envLevel + ' · SNR≈' + c.snrDb + 'dB</div></div>' +
+            '<button type="button" class="open-studio-btn px-3 py-1.5 rounded-lg bg-[#0F4C81] text-white text-xs font-semibold hover:bg-[#0A365C] transition">لیبل‌زنی (' + c.annotations.length + ')</button>';
+          row.querySelector('.open-studio-btn').addEventListener('click', () => {
+            state.activeClipId = c.id;
+            state.selection = { start: 0, end: Math.min(2.0, c.duration) };
+            switchTab('studio');
+          });
+          recent.appendChild(row);
+
+          // Studio sidebar item
+          const isAct = c.id === state.activeClipId;
+          const sBtn = document.createElement('button');
+          sBtn.type = 'button';
+          sBtn.className = 'w-full text-right p-2.5 rounded-xl border transition ' +
+            (isAct ? 'border-[#0F4C81] bg-sky-50' : 'border-slate-200 hover:bg-slate-50');
+          sBtn.innerHTML = '<div class="text-xs font-bold text-slate-900 truncate font-mono-ltr text-right">' + c.name + '</div>' +
+            '<div class="flex items-center justify-between text-[11px] text-slate-500 mt-1"><span>' + c.duration + 's · ' + c.annotations.length + ' برچسب</span><span class="font-mono-ltr">' + c.speakerId + '</span></div>';
+          sBtn.addEventListener('click', () => {
+            stopPlayback();
+            state.activeClipId = c.id;
+            state.selection = { start: 0, end: Math.min(2.0, c.duration) };
+            renderStudio();
+          });
+          studioList.appendChild(sBtn);
+        });
+      }
+
+      function renderStudio() {
+        renderClipsLists();
+        const clip = state.clips.find(c => c.id === state.activeClipId);
+        if (!clip) {
+          $('studio-active-title').textContent = 'یک فایل صوتی انتخاب کنید';
+          $('studio-active-meta').textContent = 'برای شروع از تب «ضبط و آپلود» فایل بسازید یا نمونه تست تولید کنید.';
+          $('studio-speaker-lock').textContent = 'گوینده قفل‌شده: —';
+          $('clip-annotations-list').innerHTML = '<p class="text-xs text-slate-400 text-center py-4">فایلی انتخاب نشده است.</p>';
+          drawWaveform();
+          return;
+        }
+        const split = assignSpeakerSplit(clip.speakerId);
+        $('studio-active-title').textContent = clip.name;
+        $('studio-active-meta').textContent = 'مدت: ' + clip.duration + ' ثانیه · 16kHz Mono · محیط سطح ' + clip.envLevel + ' · فاصله ' + clip.distance + ' · SNR تخمینی: ' + clip.snrDb + ' dB' + (clip.clipped ? ' (هشدار Clipping)' : '');
+        $('studio-speaker-lock').textContent = 'گوینده قفل‌شده: ' + clip.speakerId + ' (Split: ' + split + ')';
+        syncSelectionInputs();
+        drawWaveform();
+
+        const annList = $('clip-annotations-list');
+        if (!clip.annotations.length) {
+          annList.innerHTML = '<p class="text-xs text-slate-400 text-center py-4">هنوز برچسبی روی این فایل ثبت نشده است.</p>';
+          return;
+        }
+        annList.innerHTML = '';
+        clip.annotations.forEach(a => {
+          const item = document.createElement('div');
+          item.className = 'flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200';
+          const badgeColor = a.cls === 2 ? 'bg-rose-100 text-rose-800' : a.cls === 1 ? 'bg-sky-100 text-sky-800' : 'bg-slate-200 text-slate-700';
+          item.innerHTML = '<div class="space-y-1">' +
+            '<div class="flex flex-wrap items-center gap-2"><span class="px-2 py-0.5 rounded-full text-xs font-bold ' + badgeColor + '">' + CLASS_FA[a.cls] + '</span>' +
+            '<span class="text-xs font-mono-ltr text-slate-700">' + a.startSec.toFixed(2) + 's – ' + a.endSec.toFixed(2) + 's</span>' +
+            '<span class="text-xs text-slate-500">احساس: ' + a.emotion + ' (اضطرار ' + a.urgency + '/5)</span>' +
+            (a.ambiguous ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[11px]">مبهم</span>' : '') + '</div>' +
+            '<div class="text-xs text-slate-600">زیرنوع: <span class="font-mono-ltr">' + a.subType + '</span>' + (a.transcript ? ' · متن: «' + a.transcript + '»' : '') + '</div></div>' +
+            '<div class="flex items-center gap-1.5"><button type="button" class="play-ann px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-semibold">پخش</button>' +
+            '<button type="button" class="del-ann px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">حذف</button></div>';
+          item.querySelector('.play-ann').addEventListener('click', () => {
+            state.selection = { start: a.startSec, end: a.endSec };
+            syncSelectionInputs();
+            playSegment(clip, a.startSec, a.endSec);
+          });
+          item.querySelector('.del-ann').addEventListener('click', () => {
+            clip.annotations = clip.annotations.filter(x => x.id !== a.id);
+            renderAll();
+          });
+          annList.appendChild(item);
+        });
+      }
+
+      function renderQA() {
+        const filter = $('qa-filter').value;
+        const all = [];
+        state.clips.forEach(c => c.annotations.forEach(a => all.push({ clip: c, ann: a })));
+        const pendingCount = all.filter(x => x.ann.qaStatus === 'pending').length;
+        $('badge-qa').textContent = String(pendingCount);
+
+        const filtered = all.filter(x => filter === 'all' || x.ann.qaStatus === filter);
+        const list = $('qa-list');
+        if (!filtered.length) {
+          list.innerHTML = '<p class="text-xs text-slate-400 text-center py-8">موردی در این فیلتر وجود ندارد.</p>';
+          return;
+        }
+        list.innerHTML = '';
+        filtered.forEach(({ clip, ann }) => {
+          const statusBadge = ann.qaStatus === 'approved'
+            ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">تأییدشده</span>'
+            : ann.qaStatus === 'rejected'
+              ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800">ردشده</span>'
+              : '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">در انتظار</span>';
+
+          const row = document.createElement('div');
+          row.className = 'flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200';
+          row.innerHTML = '<div class="space-y-1">' +
+            '<div class="flex flex-wrap items-center gap-2">' + statusBadge +
+            '<strong class="text-xs text-slate-900">' + CLASS_FA[ann.cls] + '</strong>' +
+            '<span class="text-xs font-mono-ltr text-slate-600">' + clip.name + ' [' + ann.startSec.toFixed(2) + 's–' + ann.endSec.toFixed(2) + 's]</span>' +
+            '<span class="text-xs text-slate-500">گوینده: ' + clip.speakerId + ' · SNR ' + clip.snrDb + 'dB</span></div>' +
+            '<div class="text-xs text-slate-600">احساس: ' + ann.emotion + ' · اضطرار: ' + ann.urgency + '/5' + (ann.transcript ? ' · متن: «' + ann.transcript + '»' : '') + '</div></div>' +
+            '<div class="flex items-center gap-1.5">' +
+            '<button type="button" class="qa-play px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold hover:bg-slate-100">پخش</button>' +
+            '<button type="button" class="qa-ok px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">تأیید</button>' +
+            '<button type="button" class="qa-no px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700">رد</button></div>';
+
+          row.querySelector('.qa-play').addEventListener('click', () => playSegment(clip, ann.startSec, ann.endSec));
+          row.querySelector('.qa-ok').addEventListener('click', () => { ann.qaStatus = 'approved'; renderAll(); });
+          row.querySelector('.qa-no').addEventListener('click', () => { ann.qaStatus = 'rejected'; renderAll(); });
+          list.appendChild(row);
+        });
+      }
+
+      function renderHealthAndExport() {
+        const allAnns = [];
+        state.clips.forEach(c => c.annotations.forEach(a => allAnns.push({ clip: c, ann: a })));
+        const validAnns = allAnns.filter(x => !x.ann.ambiguous);
+        const approvedCount = validAnns.filter(x => x.ann.qaStatus === 'approved').length;
+        const hardNegCount = validAnns.filter(x => x.ann.subType.startsWith('hard_negative_')).length;
+
+        const recordsAll = buildExportRecords(false, true);
+        $('stat-total-ann').textContent = String(validAnns.length);
+        $('stat-approved-sub').textContent = approvedCount + ' مورد تأییدشده QA';
+        $('stat-windows').textContent = String(recordsAll.length);
+        $('stat-speakers').textContent = String(Object.keys(state.speakers).length);
+        $('stat-hard-neg').textContent = String(hardNegCount);
+
+        // Class distribution bars
+        const clsCounts = { 2: 0, 1: 0, 0: 0 };
+        recordsAll.forEach(r => { clsCounts[r.label] = (clsCounts[r.label] || 0) + 1; });
+        const maxCls = Math.max(1, recordsAll.length);
+        const clsMeta = [
+          { k: 2, label: 'فریاد / کمک‌خواهی (Class 2)', color: 'bg-rose-600' },
+          { k: 1, label: 'گفتار عادی (Class 1)', color: 'bg-sky-600' },
+          { k: 0, label: 'نویز و محیط (Class 0)', color: 'bg-slate-600' }
+        ];
+        $('class-bars').innerHTML = clsMeta.map(m => {
+          const pct = Math.round((clsCounts[m.k] / maxCls) * 100);
+          return '<div><div class="flex justify-between text-xs mb-1"><span class="font-semibold text-slate-700">' + m.label + '</span><span class="font-mono-ltr text-slate-600">' + clsCounts[m.k] + ' پنجره (' + pct + '%)</span></div>' +
+            '<div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ' + m.color + '" style="width:' + pct + '%"></div></div></div>';
+        }).join('');
+
+        // Split bars
+        const spCounts = { train: 0, val: 0, test: 0 };
+        recordsAll.forEach(r => { spCounts[r.split] = (spCounts[r.split] || 0) + 1; });
+        const spMeta = [
+          { k: 'train', label: 'Train (هدف ۷۰٪)', color: 'bg-[#0D7377]' },
+          { k: 'val', label: 'Validation (هدف ۱۵٪)', color: 'bg-[#0F4C81]' },
+          { k: 'test', label: 'Test ایزوله (هدف ۱۵٪)', color: 'bg-amber-600' }
+        ];
+        $('split-bars').innerHTML = spMeta.map(m => {
+          const pct = Math.round((spCounts[m.k] / maxCls) * 100);
+          return '<div><div class="flex justify-between text-xs mb-1"><span class="font-semibold text-slate-700">' + m.label + '</span><span class="font-mono-ltr text-slate-600">' + spCounts[m.k] + ' پنجره (' + pct + '%)</span></div>' +
+            '<div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ' + m.color + '" style="width:' + pct + '%"></div></div></div>';
+        }).join('');
+
+        // CSV Preview
+        const expRecs = buildExportRecords($('exp-only-approved').checked, $('exp-exclude-ambiguous').checked);
+        $('csv-preview').textContent = buildCsvString(expRecs).replace(/^\uFEFF/, '');
+      }
+
+      function renderAll() {
+        updateSpeakerPill();
+        renderMissions();
+        renderStudio();
+        renderQA();
+        renderHealthAndExport();
+      }
+
+      function switchTab(tabName) {
+        state.activeTab = tabName;
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+          btn.setAttribute('aria-selected', btn.dataset.tab === tabName ? 'true' : 'false');
+        });
+        document.querySelectorAll('.tab-panel').forEach(p => {
+          p.classList.toggle('hidden', p.id !== 'panel-' + tabName);
+        });
+        if (tabName === 'studio') {
+          setTimeout(() => drawWaveform(), 20);
+        }
+        renderAll();
+      }
+
+      // Wire Event Listeners
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      $('inp-speaker-id').addEventListener('input', updateSpeakerPill);
+      $('btn-new-speaker').addEventListener('click', () => {
+        const nextNum = Object.keys(state.speakers).length + 1;
+        $('inp-speaker-id').value = 'spk_' + String(nextNum).padStart(2, '0');
+        updateSpeakerPill();
+        showToast('شناسه گوینده جدید ساخته شد و Split آن قفل گردید.', 'info');
+      });
+
+      $('btn-load-demo').addEventListener('click', createDemoClip);
+      $('btn-record-toggle').addEventListener('click', toggleRecording);
+
+      $('inp-file-upload').addEventListener('change', (e) => {
+        if (e.target.files && e.target.files.length) handleFiles(e.target.files);
+        e.target.value = '';
+      });
+
+      const dz = $('drop-zone');
+      dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('border-[#0F4C81]', 'bg-sky-50'); });
+      dz.addEventListener('dragleave', () => { dz.classList.remove('border-[#0F4C81]', 'bg-sky-50'); });
+      dz.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dz.classList.remove('border-[#0F4C81]', 'bg-sky-50');
+        if (e.dataTransfer.files && e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+      });
+
+      // Waveform Pointer Selection
+      const wf = $('waveform-canvas');
+      function pointerSec(e) {
+        const clip = state.clips.find(c => c.id === state.activeClipId);
+        if (!clip) return 0;
+        const rect = wf.getBoundingClientRect();
+        const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+        return +((x / rect.width) * clip.duration).toFixed(2);
+      }
+
+      wf.addEventListener('pointerdown', (e) => {
+        const clip = state.clips.find(c => c.id === state.activeClipId);
+        if (!clip) return;
+        wf.setPointerCapture(e.pointerId);
+        state.isDragging = true;
+        state.dragOriginSec = pointerSec(e);
+        state.selection = { start: state.dragOriginSec, end: Math.min(clip.duration, state.dragOriginSec + 0.1) };
+        syncSelectionInputs();
+        drawWaveform();
+      });
+
+      wf.addEventListener('pointermove', (e) => {
+        if (!state.isDragging) return;
+        const cur = pointerSec(e);
+        state.selection = { start: Math.min(state.dragOriginSec, cur), end: Math.max(state.dragOriginSec, cur) };
+        syncSelectionInputs();
+        drawWaveform();
+      });
+
+      wf.addEventListener('pointerup', () => { state.isDragging = false; });
+
+      $('inp-start-sec').addEventListener('change', () => {
+        const clip = state.clips.find(c => c.id === state.activeClipId);
+        if (!clip) return;
+        state.selection.start = Math.max(0, Math.min(clip.duration, parseFloat($('inp-start-sec').value) || 0));
+        if (state.selection.end <= state.selection.start) state.selection.end = Math.min(clip.duration, state.selection.start + 0.5);
+        syncSelectionInputs();
+        drawWaveform();
+      });
+
+      $('inp-end-sec').addEventListener('change', () => {
+        const clip = state.clips.find(c => c.id === state.activeClipId);
+        if (!clip) return;
+        state.selection.end = Math.max(state.selection.start + 0.1, Math.min(clip.duration, parseFloat($('inp-end-sec').value) || clip.duration));
+        syncSelectionInputs();
+        drawWaveform();
+      });
+
+      $('btn-play-all').addEventListener('click', () => {
+        const clip = state.clips.find(c => c.id === state.activeClipId);
+        if (clip) playSegment(clip, 0, clip.duration);
+      });
+
+      $('btn-play-sel').addEventListener('click', () => {
+        const clip = state.clips.find(c => c.id === state.activeClipId);
+        if (clip) playSegment(clip, state.selection.start, state.selection.end);
+      });
+
+      $('btn-stop-audio').addEventListener('click', stopPlayback);
+
+      $('ann-urgency').addEventListener('input', () => {
+        $('urgency-val').textContent = $('ann-urgency').value + ' / 5';
+      });
+
+      document.querySelectorAll('.kw-chip').forEach(ch => {
+        ch.addEventListener('click', () => {
+          const inp = $('ann-transcript');
+          inp.value = inp.value ? inp.value + ' ' + ch.dataset.kw : ch.dataset.kw;
+        });
+      });
+
+      $('btn-save-annotation').addEventListener('click', () => {
+        const clip = state.clips.find(c => c.id === state.activeClipId);
+        if (!clip) {
+          showToast('ابتدا یک فایل صوتی انتخاب یا ایجاد کنید.', 'error');
+          return;
+        }
+        if (state.selection.end - state.selection.start < 0.1) {
+          showToast('بازه انتخابی باید حداقل ۰.۱ ثانیه باشد.', 'error');
+          return;
+        }
+        clip.annotations.push({
+          id: 'ann_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+          startSec: state.selection.start,
+          endSec: state.selection.end,
+          cls: parseInt($('ann-class').value, 10),
+          subType: $('ann-subtype').value,
+          transcript: $('ann-transcript').value.trim(),
+          emotion: $('ann-emotion').value,
+          urgency: parseInt($('ann-urgency').value, 10),
+          ambiguous: $('ann-ambiguous').checked,
+          qaStatus: 'pending'
+        });
+        $('ann-transcript').value = '';
+        $('ann-ambiguous').checked = false;
+        showToast('برچسب ۴محوره با موفقیت ثبت و به صف QA ارسال شد.', 'success');
+        renderAll();
+      });
+
+      $('qa-filter').addEventListener('change', renderQA);
+      $('btn-approve-all').addEventListener('click', () => {
+        let count = 0;
+        state.clips.forEach(c => c.annotations.forEach(a => {
+          if (!a.ambiguous && a.qaStatus === 'pending') { a.qaStatus = 'approved'; count++; }
+        }));
+        renderAll();
+        showToast(count + ' برچسب سالم تأیید شد.', 'success');
+      });
+
+      $('exp-only-approved').addEventListener('change', renderHealthAndExport);
+      $('exp-exclude-ambiguous').addEventListener('change', renderHealthAndExport);
+
+      $('btn-export-csv').addEventListener('click', () => {
+        const recs = buildExportRecords($('exp-only-approved').checked, $('exp-exclude-ambiguous').checked);
+        if (!recs.length) { showToast('موردی برای خروجی وجود ندارد.', 'error'); return; }
+        triggerDownload(new Blob([buildCsvString(recs)], { type: 'text/csv;charset=utf-8' }), 'metadata.csv');
+        showToast('فایل metadata.csv دانلود شد.', 'success');
+      });
+
+      $('btn-export-json').addEventListener('click', () => {
+        const recs = buildExportRecords($('exp-only-approved').checked, $('exp-exclude-ambiguous').checked);
+        triggerDownload(new Blob([JSON.stringify(buildReportObj(recs), null, 2)], { type: 'application/json' }), 'dataset_report.json');
+        showToast('فایل dataset_report.json دانلود شد.', 'success');
+      });
+
+      $('btn-export-zip').addEventListener('click', () => {
+        const recs = buildExportRecords($('exp-only-approved').checked, $('exp-exclude-ambiguous').checked);
+        if (!recs.length) { showToast('هیچ پنجره صوتی معتبری برای ساخت ZIP وجود ندارد.', 'error'); return; }
+        const enc = new TextEncoder();
+        const entries = [];
+        recs.forEach(r => {
+          const sIdx = Math.max(0, Math.floor(r.start_sec * TARGET_SR));
+          const eIdx = Math.min(r.clipRef.pcm16k.length, Math.floor(r.end_sec * TARGET_SR));
+          const slice = r.clipRef.pcm16k.subarray(sIdx, eIdx);
+          entries.push({ name: 'wavs/' + r.file_name, data: encodeWav16k(slice) });
+        });
+        entries.push({ name: 'metadata.csv', data: enc.encode(buildCsvString(recs)) });
+        entries.push({ name: 'dataset_report.json', data: enc.encode(JSON.stringify(buildReportObj(recs), null, 2)) });
+        const zipBlob = buildZipBlob(entries);
+        triggerDownload(zipBlob, 'SedaGuard_Dataset_16kHz.zip');
+        showToast('پکیج کامل شامل ' + recs.length + ' فایل WAV دوثانیه‌ای + CSV + JSON دانلود شد.', 'success');
+      });
+
+      window.addEventListener('resize', () => {
+        if (state.activeTab === 'studio') drawWaveform();
+      });
+
+      // Init
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
